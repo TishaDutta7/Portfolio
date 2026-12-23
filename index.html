@@ -271,6 +271,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--wine);border-col
 textarea{min-height:116px;resize:vertical}
 form .btn{width:100%}
 .form-note{font-size:12.5px;color:var(--mut);line-height:1.55;margin-top:14px;text-align:center}
+.form-note a{color:var(--wine);font-weight:700;text-underline-offset:3px}
 .fine{margin-top:34px;font-size:12.5px;color:var(--rose);line-height:1.6;border-top:1px solid rgba(233,195,205,.35);padding-top:20px}
 /* ---------- CASE DETAIL ---------- */
 #detail{display:none}
@@ -1085,7 +1086,7 @@ h1 .name-last{margin-left:.16em;padding:.22em .08em .16em 0}
 </div>
 <div class="field"><label for="fMsg">Message</label><textarea id="fMsg" name="message" required placeholder="What are you building, and what do you need from me?"></textarea></div>
 <button class="btn" type="submit">Send Message →</button>
-<p class="form-note" id="formNote">Send it here and it lands straight in my inbox.</p>
+<p class="form-note" id="formNote">Send it here and it lands straight in my inbox — or email me at <a href="mailto:tishadutta7320@gmail.com">tishadutta7320@gmail.com</a>.</p>
 </form>
 </div>
 <p class="fine">© 2026 Tisha Dutta.</p>
@@ -1778,8 +1779,11 @@ document.getElementById("backBtn").addEventListener("click",function(){
  watchVideos(document);
 });
 
-/* contact form — submits to the same Google Apps Script endpoint as the
-   previous live portfolio (sheet + email notification), mailto fallback */
+/* contact form — posts to the Google Apps Script endpoint (sheet + email
+   notification). Sent as JSON in a text/plain body (no CORS preflight, and
+   the script parses it), and the reply is read back: the form only says
+   "sent" when the script confirms success, otherwise it offers a ready-made
+   email so no enquiry is silently lost. */
 document.getElementById("contactForm").addEventListener("submit",function(e){
  e.preventDefault();
  var form=e.target;
@@ -1788,20 +1792,27 @@ document.getElementById("contactForm").addEventListener("submit",function(e){
      ms=document.getElementById("fMsg").value.trim();
  var note=document.getElementById("formNote"),btn=form.querySelector("button[type=submit]");
  btn.disabled=true;btn.textContent="Sending…";
- var payload=new URLSearchParams({name:n,email:em,brand:co,service:ty,description:ms,contactMethod:"Email",additional:"Reaching out about: "+ty,timestamp:new Date().toISOString()});
- fetch("https://script.google.com/macros/s/AKfycbwd46cfFVJqOl4uiZISLMfhW-1SZi9fBuYH4Cy7nw2tvRgfKhB9_8gFDLHCDNrVhOua6g/exec",{method:"POST",mode:"no-cors",body:payload})
- .then(function(){
+ function fallback(){
+  var subject="Portfolio enquiry — "+ty+" — "+n;
+  var bodyText="Name: "+n+"\nEmail: "+em+"\nCompany: "+(co||"—")+"\nReaching out about: "+ty+"\n\n"+ms;
+  var href="mailto:tishadutta7320@gmail.com?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(bodyText);
+  note.innerHTML="Sorry — that didn't go through, and your message is still here. <a href=\""+href+"\">Tap here to send it by email instead</a> — it's already filled in for tishadutta7320@gmail.com.";
+  btn.disabled=false;btn.textContent="Send Message →";
+ }
+ var payload={name:n,email:em,brand:co,instagram:"",linkedin:"",website:"",service:ty,budget:"",description:ms,contactMethod:"Email",additional:"Reaching out about: "+ty,timestamp:new Date().toISOString()};
+ var ctrl=("AbortController" in window)?new AbortController():null;
+ var timer=ctrl?setTimeout(function(){ctrl.abort()},25000):null;
+ fetch("https://script.google.com/macros/s/AKfycbwd46cfFVJqOl4uiZISLMfhW-1SZi9fBuYH4Cy7nw2tvRgfKhB9_8gFDLHCDNrVhOua6g/exec",{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload),signal:ctrl?ctrl.signal:undefined})
+ .then(function(r){return r.text()})
+ .then(function(t){
+  if(timer)clearTimeout(timer);
+  var ok=false;try{ok=JSON.parse(t).success===true}catch(_){}
+  if(!ok){fallback();return}
   form.reset();
   note.textContent="Thank you — your message has reached me. I'll get back to you soon.";
   btn.textContent="Message Sent ✓";
  })
- .catch(function(){
-  var subject="Portfolio enquiry — "+ty+" — "+n;
-  var bodyText="Name: "+n+"\nEmail: "+em+"\nCompany: "+(co||"—")+"\nReaching out about: "+ty+"\n\n"+ms;
-  window.location.href="mailto:tishadutta7320@gmail.com?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(bodyText);
-  note.textContent="Opening your email app with the message ready to send to tishadutta7320@gmail.com.";
-  btn.disabled=false;btn.textContent="Send Message →";
- });
+ .catch(function(){if(timer)clearTimeout(timer);fallback()});
 });
 
 /* reveals, charts, tool pop */
